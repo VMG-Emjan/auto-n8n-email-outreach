@@ -18,3 +18,9 @@ __pycache__/
 *.xlsx
 *.csv
 *.mp4
+
+# Local credentials, opt-out list and send logs (contain addresses / app passwords)
+e-mail.txt
+blocklist.txt
+*.jsonl
+logs/
