@@ -1,5 +1,7 @@
 # n8n B2B Email Outreach
 
+> 🇹🇷 **Türkçe sürüm:** Bu projenin Türkçe belgeli hâli [Releases → Türkçe sürüm](https://github.com/VMG-Emjan/auto-n8n-email-outreach/releases/tag/turkce) altında. *(A Turkish-language edition is available under Releases.)*
+
 A deliberately slow B2B e-mail outreach automation. Each run picks one eligible lead from an Excel sheet, sends that person an e-mail addressed to them over SMTP and writes the result back into the same workbook. It runs every 20 minutes, either from Windows Task Scheduler or from an n8n workflow in Docker.
 
 <!-- TODO: add demo GIF here -->
