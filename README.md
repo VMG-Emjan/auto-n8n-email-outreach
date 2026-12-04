@@ -8,7 +8,7 @@ A deliberately slow B2B e-mail outreach automation. Each run picks one eligible 
 
 All the logic lives in one Python script, [`automation/scripts/email_outreach.py`](automation/scripts/email_outreach.py), which uses openpyxl and smtplib. The script edits the lead workbook in place instead of creating a separate output file, so formatting and Turkish characters are kept. The project started as an n8n workflow that ran the script inside a container. The current setup runs the same script with plain Python and Windows Task Scheduler, and does not need Docker.
 
-Turkish docs: [KURULUM_YENI_PC.md](KURULUM_YENI_PC.md) (setting it up on a new PC) and [automation/KULLANIM.md](automation/KULLANIM.md) (how to use it, including the n8n/Docker version).
+More docs: [KURULUM_YENI_PC.md](KURULUM_YENI_PC.md) (setting it up on a new PC) and [automation/KULLANIM.md](automation/KULLANIM.md) (how to use it, including the n8n/Docker version).
 
 ## How a cycle works
 
@@ -100,10 +100,10 @@ docker exec n8n python3 /data/email-otomasyon/automation/scripts/email_outreach.
 automation/
 ├── scripts/email_outreach.py   core logic (run-once | stats)
 ├── Dockerfile                  n8n image plus Python 3 and openpyxl
-└── KULLANIM.md                 usage guide (Turkish)
+└── KULLANIM.md                 usage guide
 run-cycle.ps1                   runs one cycle and loads automation/.env
 gorev-zamanlayici-kur.ps1       adds or removes the 20-minute scheduled task
-KURULUM_YENI_PC.md              setup guide (Turkish)
+KURULUM_YENI_PC.md              setup guide
 ```
 
 ## Status and limitations

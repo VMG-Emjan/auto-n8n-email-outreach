@@ -1,186 +1,186 @@
-# B2B E-mail Otomasyonu — Yeni PC Kurulum Talimatı
+# B2B E-mail Automation — New PC Setup Guide
 
-Bu klasörü (`E-mail Otomasyon`) başka bir Windows PC'ye kopyalayıp aşağıdaki adımları izle.
-Otomasyon **Docker gerektirmez** — saf Python ile çalışır. Eski Docker/n8n kurulumu artık zorunlu değil.
+Copy this folder (`E-mail Otomasyon`) to another Windows PC and follow the steps below.
+The automation **does not require Docker** — it runs on plain Python. The old Docker/n8n setup is no longer required.
 
-**Test durumu (2026-06-19):** Otomasyon uçtan uca doğrulandı. `Test.xlsx` üzerinden Gmail SMTP ile
-gerçek e-posta gönderildi, alıcının gelen kutusuna düştü, Excel `Gönderildi=TRUE` işaretlendi,
-Türkçe karakterler ve format korundu. Detay: `2026-06-19_b2b-email-test-report.md`.
-
----
-
-## Ne yapar?
-
-- `2026-06-15_web-recon.xlsx` listesini okur **(asıl dosya yerinde düzenlenir; ayrı çıktı dosyası üretilmez)**.
-- Her çalışmada **1 uygun kişiye** e-posta gönderir (spam değil; yavaş ve kontrollü).
-- Başarılıysa o satıra `Gönderildi=1` + gönderim zamanı + gönderen hesap yazar.
-- Başarısızsa `Gönderildi=0` + hata `Hata` sütununa yazılır; o satır sonraki cycle'da **tekrar denenir**.
-- Aynı kişiye/şirkete tekrar göndermez, opt-out listesine asla göndermez.
-- PC açık olduğu sürece Görev Zamanlayıcı ile **20 dakikada bir** çalışır.
+**Test status (2026-06-19):** The automation was verified end to end. A real e-mail was sent via Gmail SMTP
+from `Test.xlsx`, it landed in the recipient's inbox, the Excel row was marked `Gönderildi=TRUE`,
+and Turkish characters and formatting were preserved. Details: `2026-06-19_b2b-email-test-report.md`.
 
 ---
 
-## 1. Gereksinimler
+## What does it do?
 
-1. **Python 3** kur → https://python.org
-   - Kurulumda **"Add Python to PATH"** kutusunu işaretle.
-2. **openpyxl** kütüphanesi:
+- Reads the `2026-06-15_web-recon.xlsx` list **(the original file is edited in place; no separate output file is created)**.
+- Sends an e-mail to **1 eligible person** per run (not spam; slow and controlled).
+- If successful, writes `Gönderildi=1` (sent) + send time + sender account to that row.
+- If it fails, writes `Gönderildi=0` + the error to the `Hata` (error) column; that row is **retried** in the next cycle.
+- Never sends to the same person/company again, and never sends to the opt-out list.
+- Runs **every 20 minutes** via Task Scheduler (Görev Zamanlayıcı) as long as the PC is on.
+
+---
+
+## 1. Requirements
+
+1. Install **Python 3** → https://python.org
+   - During installation, tick the **"Add Python to PATH"** box.
+2. The **openpyxl** library:
    ```powershell
    py -m pip install openpyxl
    ```
-   Doğrula:
+   Verify:
    ```powershell
    py -c "import openpyxl; print(openpyxl.__version__)"
    ```
 
 ---
 
-## 2. Klasörü yerleştir
+## 2. Place the folder
 
-Bu klasörü istediğin yere koy (örn. `C:\Users\<kullanici>\Desktop\E-mail Otomasyon`).
-Script yolları **kendi konumuna göre** çözer; sabit yol yok.
+Put this folder wherever you like (e.g. `C:\Users\<kullanici>\Desktop\E-mail Otomasyon`).
+The scripts resolve paths **relative to their own location**; there are no hard-coded paths.
 
-İçindeki önemli dosyalar:
+Important files inside:
 
-| Dosya | Görev |
+| File | Role |
 |---|---|
-| `run-cycle.ps1` | Tek döngü çalıştırıcı (asıl çalışan) |
-| `gorev-zamanlayici-kur.ps1` | 20 dk'lık otomatik görevi kurar |
-| `2026-06-15_web-recon.xlsx` | Ana alıcı listesi |
-| `Test.xlsx` | Test dosyası |
-| `e-mail.txt` | Gönderen hesaplar (`email:şifre`) — **HASSAS** |
-| `automation\.env` | Ayarlar (DRY_RUN, limitler) |
-| `automation\blocklist.txt` | Opt-out listesi (bu adreslere asla gönderme) |
-| `automation\scripts\email_outreach.py` | Asıl mantık |
-| `automation\logs\` | Gönderim kayıtları (jsonl) |
+| `run-cycle.ps1` | Single-cycle runner (the one that actually runs) |
+| `gorev-zamanlayici-kur.ps1` | Sets up the 20-minute automatic task |
+| `2026-06-15_web-recon.xlsx` | Main recipient list |
+| `Test.xlsx` | Test file |
+| `e-mail.txt` | Sender accounts (`email:password`) — **SENSITIVE** |
+| `automation\.env` | Settings (DRY_RUN, limits) |
+| `automation\blocklist.txt` | Opt-out list (never send to these addresses) |
+| `automation\scripts\email_outreach.py` | Core logic |
+| `automation\logs\` | Send logs (jsonl) |
 
 ---
 
-## 3. Gönderen hesapları gir
+## 3. Enter the sender accounts
 
-`e-mail.txt` dosyasını aç. Her satıra **bir hesap**:
+Open the `e-mail.txt` file. **One account** per line:
 
 ```
 hesap1@gmail.com:uygulamasifresi
 hesap2@gmail.com:uygulamasifresi
 ```
 
-**Gmail için ZORUNLU:** Normal şifre çalışmaz (`535 5.7.8 Username and Password not accepted`).
-Google Hesabı → Güvenlik → 2 Adımlı Doğrulama açık → **Uygulama Şifresi** oluştur.
-- Google 16 haneli şifreyi `xxxx xxxx xxxx xxxx` boşluklu verir → **boşlukları SİL**, bitişik yaz.
-- Dosyayı **BOM'suz UTF-8** kaydet (Not Defteri "UTF-8", "UTF-8 with BOM" DEĞİL).
-  BOM olursa `'ascii' codec can't encode character '﻿'` hatası verir.
+**REQUIRED for Gmail:** A normal password does not work (`535 5.7.8 Username and Password not accepted`).
+Google Account → Security → 2-Step Verification on → create an **App Password**.
+- Google gives the 16-character password with spaces, as `xxxx xxxx xxxx xxxx` → **DELETE the spaces** and write it as one string.
+- Save the file as **UTF-8 without BOM** (Notepad "UTF-8", NOT "UTF-8 with BOM").
+  With a BOM you get the error `'ascii' codec can't encode character '﻿'`.
 
-> Birden çok hesap koyarsan yük dağıtılır (spam filtresi kandırmak için değil), bir alıcıya
-> hangi hesaptan gidildiyse devamı aynı hesaptan gider.
+> If you add several accounts, the load is spread across them (not to trick spam filters); whichever
+> account was used for a recipient, follow-ups to that recipient go from the same account.
 
 ---
 
-## 4. Ayarlar (`automation\.env`)
+## 4. Settings (`automation\.env`)
 
 ```
-DRY_RUN=true                 # GÜVENLİ MOD: gerçek gönderim yapmaz. Canlı için false yap.
-CREATE_BACKUP_ON_WRITE=true  # Excel'e yazmadan önce yedek alır
-ADD_OPTOUT_LINE=true         # E-postaya "yazmayın" çıkış satırı ekler
-DAILY_LIMIT_PER_SENDER=20    # Hesap başına günlük tavan
-COMPANY_COOLDOWN_HOURS=168   # Aynı şirkete tekrar göndermeden bekleme (168=7 gün)
+DRY_RUN=true                 # SAFE MODE: does not actually send. Set to false to go live.
+CREATE_BACKUP_ON_WRITE=true  # Takes a backup before writing to Excel
+ADD_OPTOUT_LINE=true         # Adds a "don't write to me" opt-out line to the e-mail
+DAILY_LIMIT_PER_SENDER=20    # Daily cap per account
+COMPANY_COOLDOWN_HOURS=168   # Wait before sending to the same company again (168=7 days)
 SENDER_FROM_NAME=Your Name
 ```
 
-Gmail dışı sağlayıcı kullanırsan `.env` sonundaki `SMTP_DEFAULT_HOST/PORT/SECURITY` satırlarını aç.
+If you use a provider other than Gmail, uncomment the `SMTP_DEFAULT_HOST/PORT/SECURITY` lines at the end of `.env`.
 
 ---
 
-## 5. Test et (gönderim YAPMADAN)
+## 5. Test it (WITHOUT sending)
 
 ```powershell
-# Liste durumu
+# List status
 .\run-cycle.ps1 -Stats
 
-# Test.xlsx üzerinde, GERÇEK GÖNDERİM OLMADAN dene
+# Try on Test.xlsx, WITHOUT ANY REAL SENDING
 .\run-cycle.ps1 -Test -DryRun
 ```
 
-`action: dry_run` ve doğru satır/e-posta görünüyorsa kurulum sağlam.
+If you see `action: dry_run` and the right row/e-mail, the setup is sound.
 
-### Tek bir gerçek test gönderimi (kendine)
-`Test.xlsx` içine kendi e-posta adresini bir satıra yaz (Marka Ismi + Kisi Ismi + E-Mail dolu),
-sonra:
+### A single real test send (to yourself)
+Put your own e-mail address in a row of `Test.xlsx` (Marka Ismi + Kisi Ismi + E-Mail filled in),
+then:
 
 ```powershell
 .\run-cycle.ps1 -Test
 ```
 
-Gelen kutunu kontrol et. `Test.xlsx`'te o satır `Gönderildi=1` olmalı.
+Check your inbox. In `Test.xlsx` that row should be `Gönderildi=1`.
 
-> **Gönderildi konvansiyonu:** `1` = başarılı (bir daha gönderilmez), `0` = başarısız
-> (sonraki cycle tekrar denenir), boş = henüz denenmedi. Eski `TRUE` değerleri de "gönderildi"
-> sayılır (geri uyumlu).
+> **Gönderildi convention:** `1` = successful (never sent again), `0` = failed
+> (retried in the next cycle), empty = not tried yet. Old `TRUE` values also count as "sent"
+> (backward compatible).
 >
-> Not: Aynı adrese ikinci kez göndermek istersen, script o adresi "daha önce gönderildi" diye
-> atlar (kayıt: `automation\logs\email_outreach.jsonl` + Excel'deki 1). Yeniden test için
-> o satırın `Gönderildi/Manuel Kontrol/Hata` hücrelerini boşalt **ve** log'taki ilgili `sent`
-> kaydını arşivle (yoksa dedup yüzünden `idle` der).
+> Note: If you want to send to the same address a second time, the script skips that address as
+> "already sent" (record: `automation\logs\email_outreach.jsonl` + the 1 in Excel). To test again,
+> clear that row's `Gönderildi/Manuel Kontrol/Hata` cells **and** archive the matching `sent`
+> entry in the log (otherwise it says `idle` because of deduplication).
 
 ---
 
-## 6. CANLIYA AL
+## 6. GO LIVE
 
-1. `automation\.env` içinde **`DRY_RUN=false`** yap.
-2. Tek seferlik elle dene:
+1. In `automation\.env`, set **`DRY_RUN=false`**.
+2. Try it once by hand:
    ```powershell
    .\run-cycle.ps1
    ```
-   Ana listeden 1 kişiye gerçek e-posta gider.
-3. Otomatik 20 dk'lık görevi kur (**yönetici PowerShell**):
+   A real e-mail goes to 1 person from the main list.
+3. Set up the automatic 20-minute task (**administrator PowerShell**):
    ```powershell
    .\gorev-zamanlayici-kur.ps1
    ```
-   Artık PC açık oldukça her 20 dakikada bir 1 e-posta gönderilir.
+   From now on, 1 e-mail is sent every 20 minutes while the PC is on.
 
-Görevi kaldırmak için:
+To remove the task:
 ```powershell
 .\gorev-zamanlayici-kur.ps1 -Kaldir
 ```
 
 ---
 
-## 7. İşletim / izleme
+## 7. Operation / monitoring
 
-- **Loglar:** `automation\logs\email_outreach.jsonl` — her `sent`/`send_error`/`idle` olayı.
-- **Yedekler:** `automation\logs\backups\` — yazımdan önceki Excel kopyaları.
-- **Liste bitince:** `run-cycle.ps1 -Stats` `pending: 0` der → yeni alıcı listesi gerekir.
-- **Opt-out:** "yazmayın / olumsuz" diyen kişinin adresini (veya `@domain`) `automation\blocklist.txt`
-  içine ekle. Bu adrese bir daha asla gönderilmez.
-- **Yanıt gelenler:** Otomatik takip YOK — el ile yanıtla.
+- **Logs:** `automation\logs\email_outreach.jsonl` — every `sent`/`send_error`/`idle` event.
+- **Backups:** `automation\logs\backups\` — Excel copies taken before writing.
+- **When the list runs out:** `run-cycle.ps1 -Stats` says `pending: 0` → a new recipient list is needed.
+- **Opt-out:** add the address (or `@domain`) of anyone who says "don't write to me / not interested" to
+  `automation\blocklist.txt`. That address will never be e-mailed again.
+- **Replies:** there is NO automatic follow-up — reply by hand.
 
 ---
 
-## 8. Sık karşılaşılan hatalar
+## 8. Common errors
 
-| Hata | Çözüm |
+| Error | Solution |
 |---|---|
-| `Python bulunamadi` | Python kur, PATH'e ekle (Adım 1). |
-| `535 ... Username and Password not accepted` | Normal şifre değil, **Uygulama Şifresi** kullan (Adım 3). |
-| `'ascii' codec can't encode ... ﻿` | `e-mail.txt` BOM'lu kaydedilmiş → BOM'suz UTF-8 yap. |
-| `action: idle, "Uygun satır kalmadı"` | Listede gönderilecek uygun satır yok (hepsi gönderilmiş/eksik/blocklist). |
-| Script çalışmıyor (ExecutionPolicy) | `powershell -ExecutionPolicy Bypass -File run-cycle.ps1` ile çağır. |
+| `Python bulunamadi` (Python not found) | Install Python and add it to PATH (Step 1). |
+| `535 ... Username and Password not accepted` | Use an **App Password**, not your normal password (Step 3). |
+| `'ascii' codec can't encode ... ﻿` | `e-mail.txt` was saved with a BOM → save it as UTF-8 without BOM. |
+| `action: idle, "Uygun satır kalmadı"` (no eligible rows left) | There are no eligible rows left to send in the list (all sent/incomplete/blocklisted). |
+| Script does not run (ExecutionPolicy) | Call it with `powershell -ExecutionPolicy Bypass -File run-cycle.ps1`. |
 
 ---
 
-## 9. Güvenlik notları
+## 9. Security notes
 
-- `e-mail.txt` **hassastır** — şifre içerir. Başka dosyaya/log'a/journal'a kopyalama, paylaşma.
-- Otomasyon, alıcıyı yanıltmaz; gönderen kimliği ve iletişim bilgisi e-postada açıktır.
-- Toplu/hızlı gönderim yapmaz: tek seferde 1 e-posta, 20 dk arayla.
-- Blocklist'teki adreslere asla gönderilmez.
+- `e-mail.txt` is **sensitive** — it contains passwords. Do not copy it into another file/log/journal or share it.
+- The automation does not mislead recipients; the sender identity and contact details are clear in the e-mail.
+- It does not do bulk/fast sending: 1 e-mail at a time, 20 minutes apart.
+- Addresses on the blocklist are never e-mailed.
 
 ---
 
-## (Opsiyonel) Eski Docker/n8n yöntemi
+## (Optional) Old Docker/n8n method
 
-Önceki kurulum n8n container içinde `python3 email_outreach.py run-once` çalıştırıyordu
-(workflow ID `<WORKFLOW_ID>`, 20 dk schedule). Yeni PC'de Docker kurmak istemiyorsan
-**buna gerek yok** — yukarıdaki Python + Görev Zamanlayıcı yöntemi aynı işi yapar ve taşınabilir.
-Docker ile devam edeceksen image'ı `docker save n8n-ffmpeg-py:latest -o n8n.tar` ile dışa aktarıp
-yeni PC'de `docker load -i n8n.tar` ile yükle, bu klasörü `/data/email-otomasyon` olarak mount et.
+The previous setup ran `python3 email_outreach.py run-once` inside an n8n container
+(workflow ID `<WORKFLOW_ID>`, 20-minute schedule). If you don't want to install Docker on the new PC,
+**there is no need** — the Python + Task Scheduler method above does the same job and is portable.
+If you want to stay with Docker, export the image with `docker save n8n-ffmpeg-py:latest -o n8n.tar`,
+load it on the new PC with `docker load -i n8n.tar`, and mount this folder as `/data/email-otomasyon`.

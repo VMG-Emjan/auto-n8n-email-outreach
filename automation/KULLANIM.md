@@ -1,65 +1,65 @@
-# E-posta Outreach Otomasyonu — Kullanım
+# E-mail Outreach Automation — Usage
 
-n8n + Python (openpyxl) tabanlı B2B e-posta otomasyonu. n8n her 20 dakikada bir
-Python script'i çalıştırır; script Excel'i okur, uygun **1** alıcı seçer, e-posta
-gönderir ve `Gönderildi` sütununa `1` (başarılı) yazar. Başarısızsa `0` yazar (tekrar denenir).
-Asıl Excel **yerinde** düzenlenir, ayrı çıktı dosyası üretilmez. Excel okuma/yazma Python ile
-yapılır (n8n xlsx node'u kullanılmaz) → format ve Türkçe karakter korunur.
+A B2B e-mail automation based on n8n + Python (openpyxl). Every 20 minutes n8n runs the
+Python script; the script reads the Excel workbook, picks **1** eligible recipient, sends the e-mail
+and writes `1` (successful) to the `Gönderildi` (sent) column. If it fails, it writes `0` (retried).
+The original Excel file is edited **in place**; no separate output file is created. Excel reading/writing
+is done with Python (the n8n xlsx node is not used) → formatting and Turkish characters are preserved.
 
-## Bileşenler
+## Components
 
-| Şey | Yer |
+| Item | Location |
 |-----|-----|
-| Excel veri | `2026-06-15_web-recon.xlsx` |
+| Excel data | `2026-06-15_web-recon.xlsx` |
 | Script | `automation/scripts/email_outreach.py` |
-| Ayarlar | `automation/.env` |
-| Gönderen hesaplar | `e-mail.txt` (her satır `email:şifre`) |
-| Engelleme listesi | `automation/blocklist.txt` |
-| Loglar | `automation/logs/email_outreach.jsonl` |
-| Günlük yedek | `automation/logs/backups/` |
+| Settings | `automation/.env` |
+| Sender accounts | `e-mail.txt` (each line `email:password`) |
+| Blocklist | `automation/blocklist.txt` |
+| Logs | `automation/logs/email_outreach.jsonl` |
+| Daily backup | `automation/logs/backups/` |
 | n8n workflow | "Excel B2B E-mail Outreach - 20 Dakika" (ID `<WORKFLOW_ID>`) |
-| Docker imaj | `n8n-ffmpeg-py:latest` (n8n + ffmpeg + python3 + openpyxl) |
+| Docker image | `n8n-ffmpeg-py:latest` (n8n + ffmpeg + python3 + openpyxl) |
 
-## Container içi yol eşlemesi
+## Path mapping inside the container
 `%USERPROFILE%\Desktop\Veri Analizi\E-mail Otomasyon` → `/data/email-otomasyon`
 
-## CANLI GÖNDERİME ALMA (3 adım)
+## GOING LIVE (3 steps)
 
-1. **Gönderen hesapları gir** — `e-mail.txt` içine her satıra bir hesap:
+1. **Enter the sender accounts** — in `e-mail.txt`, one account per line:
    ```
    hesap1@gmail.com:uygulama-sifresi
    hesap2@gmail.com:uygulama-sifresi
    ...
    ```
-   - Gmail → SMTP otomatik (smtp.gmail.com:587, app password gerekir).
-   - Gmail değilse `automation/.env` içinde `SMTP_DEFAULT_HOST/PORT/SECURITY` aç.
+   - Gmail → SMTP is automatic (smtp.gmail.com:587, an app password is required).
+   - For anything other than Gmail, uncomment `SMTP_DEFAULT_HOST/PORT/SECURITY` in `automation/.env`.
 
-2. **DRY_RUN kapat** — `automation/.env` içinde `DRY_RUN=false` yap, sonra:
+2. **Turn off DRY_RUN** — set `DRY_RUN=false` in `automation/.env`, then:
    ```powershell
    docker restart n8n
    ```
 
-3. **Workflow'u aktif et** — http://localhost:5678 → workflow'u aç → sağ üst **Active**.
-   Artık bilgisayar + Docker açık olduğu sürece her 20 dk'da 1 e-posta gider.
+3. **Activate the workflow** — http://localhost:5678 → open the workflow → **Active** at the top right.
+   From now on, as long as the computer + Docker are running, 1 e-mail goes out every 20 minutes.
 
-## Test komutları (PowerShell)
+## Test commands (PowerShell)
 
 ```powershell
-# Durum
+# Status
 docker exec n8n python3 /data/email-otomasyon/automation/scripts/email_outreach.py stats
-# Tek sefer (DRY_RUN=true iken e-posta GİTMEZ, Excel YAZILMAZ)
+# Single run (while DRY_RUN=true NO e-mail is SENT and Excel is NOT WRITTEN)
 docker exec n8n python3 /data/email-otomasyon/automation/scripts/email_outreach.py run-once
 ```
 
-## Uygulanan kurallar
-- Gönderildi=1 (veya TRUE/evet vb.) / Manuel Kontrol dolu satır atlanır. `Gönderildi=0` veya boş = tekrar denenir.
-- Kişi / şirket / geçerli e-posta yoksa → `Manuel Kontrol=TRUE` + sebep `Hata` sütununda.
-- `blocklist.txt`'teki adres/domain'lere ASLA gönderilmez (opt-out).
-- Aynı e-postaya 2. kez gönderilmez; aynı şirkete `COMPANY_COOLDOWN_HOURS` (vars. 168s=7g) içinde tekrar gönderilmez.
-- 1 alıcıya hangi hesaptan gidildiyse sonraki iletişim aynı hesaptan (sender pin).
-- Hesap başına günlük limit `DAILY_LIMIT_PER_SENDER` (vars. 20); hepsi dolarsa bekler.
-- Her çalışmada max 1 e-posta. Başarısızsa `Gönderildi=0` + `Hata` yazılır; sonraki cycle tekrar denenir.
-- Yanıt veren kişiye otomatik takip yok → manuel.
+## Rules applied
+- Rows with Gönderildi=1 (or TRUE/evet etc.) / a filled Manuel Kontrol (manual check) are skipped. `Gönderildi=0` or empty = retried.
+- No person / company / valid e-mail → `Manuel Kontrol=TRUE` + the reason in the `Hata` (error) column.
+- Addresses/domains in `blocklist.txt` are NEVER e-mailed (opt-out).
+- The same e-mail address is never sent to twice; the same company is not e-mailed again within `COMPANY_COOLDOWN_HOURS` (default 168 h = 7 days).
+- Whichever account was used for a recipient, later contact goes from the same account (sender pin).
+- Daily limit per account `DAILY_LIMIT_PER_SENDER` (default 20); if all are full, it waits.
+- At most 1 e-mail per run. If it fails, `Gönderildi=0` + `Hata` are written; the next cycle retries.
+- No automatic follow-up for people who reply → manual.
 
-## Bir kişi "tekrar yazmayın" derse
-`automation/blocklist.txt` dosyasına o adresi (veya `@domain`) ekle. Anında devreye girer.
+## If someone says "don't write to me again"
+Add that address (or `@domain`) to the `automation/blocklist.txt` file. It takes effect immediately.
