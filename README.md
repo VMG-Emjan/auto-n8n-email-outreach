@@ -1,117 +1,106 @@
+<div align="center">
+
+<img src="docs/assets/logo.svg" alt="n8n B2B Email Outreach logo" width="120">
+
 # n8n B2B Email Outreach
 
-> 🇹🇷 **Türkçe sürüm:** Bu projenin Türkçe belgeli hâli [Releases → Türkçe sürüm](https://github.com/VMG-Emjan/auto-n8n-email-outreach/releases/tag/turkce) altında. *(A Turkish-language edition is available under Releases.)*
+**Deliberately slow B2B outreach: one e-mail per cycle, written back to your own Excel sheet.**
 
-A deliberately slow B2B e-mail outreach automation. Each run picks one eligible lead from an Excel sheet, sends that person an e-mail addressed to them over SMTP and writes the result back into the same workbook. It runs every 20 minutes, either from Windows Task Scheduler or from an n8n workflow in Docker.
+Every 20 minutes it picks one eligible lead from a workbook, sends one addressed e-mail over SMTP<br />
+and records the result in the same row. Runs from Windows Task Scheduler or an n8n workflow in Docker.
 
-<!-- TODO: add demo GIF here -->
+[![Python](https://img.shields.io/badge/Python-3%20%2B%20openpyxl-3776ab?style=flat-square&logo=python&logoColor=white)](automation/scripts/email_outreach.py)
+[![n8n](https://img.shields.io/badge/n8n-Docker%20optional-ea4b71?style=flat-square)](automation/Dockerfile)
+[![Dry run](https://img.shields.io/badge/DRY__RUN-true%20by%20default-f4c430?style=flat-square)](docs/safety.md)
+[![Rate](https://img.shields.io/badge/rate-1%20per%20run%2C%2020%2Fday%2Fsender-4493f8?style=flat-square)](docs/reference.md#configuration)
 
-## Overview
+<sub>**English** · [Türkçe sürüm (Releases)](https://github.com/VMG-Emjan/auto-n8n-email-outreach/releases/tag/turkce)</sub>
 
-All the logic lives in one Python script, [`automation/scripts/email_outreach.py`](automation/scripts/email_outreach.py), which uses openpyxl and smtplib. The script edits the lead workbook in place instead of creating a separate output file, so formatting and Turkish characters are kept. The project started as an n8n workflow that ran the script inside a container. The current setup runs the same script with plain Python and Windows Task Scheduler, and does not need Docker.
+<a href="#get-started"><img alt="Get started" src="https://img.shields.io/badge/Get%20started-4493F8?style=for-the-badge" height="40"></a> <a href="docs/safety.md"><img alt="Safety" src="https://img.shields.io/badge/Safety-24292f?style=for-the-badge" height="40"></a> <a href="docs/architecture.md"><img alt="How a cycle works" src="https://img.shields.io/badge/How%20a%20cycle%20works-24292f?style=for-the-badge" height="40"></a>
 
-More docs: [KURULUM_YENI_PC.md](KURULUM_YENI_PC.md) (setting it up on a new PC) and [automation/KULLANIM.md](automation/KULLANIM.md) (how to use it, including the n8n/Docker version).
+<br />
 
-## How a cycle works
+<img src="docs/assets/hero.svg" alt="Every 20 minutes, run-once, first eligible row, DRY_RUN check, write back to the workbook." width="1000" />
 
-```
-Task Scheduler (run-cycle.ps1) or n8n schedule, every 20 min
- └─ email_outreach.py run-once
-     1. Load sender accounts, the opt-out blocklist and the JSONL send log
-     2. Take a file lock so two runs cannot overlap
-     3. Open the workbook and add any missing tracking columns
-     4. Find the first eligible row
-     5. If DRY_RUN is on: log the chosen row and stop (nothing sent, row not marked)
-     6. Choose a sender: the account already used for this recipient, or else the
-        least-used account that is still under its daily limit
-     7. Send over SMTP (STARTTLS or SSL)
-     8. Write the result to the row, back up the workbook (once a day) and log the event
-```
+<sub>One row, one e-mail, one result written back. Then wait 20 minutes.</sub>
 
-**Which rows are eligible:**
-- **Skipped:** rows where `Gönderildi` (sent) already holds a "sent" value (`1`, `TRUE`, `evet`, `yes`, …) or where `Manuel Kontrol` (manual check) is set.
-- **Flagged for manual review** (`Manuel Kontrol=TRUE`, with the reason in `Hata`): no company name, no contact name, no valid e-mail in `E-Mail` or `E-Mail 2`, an address or domain on the blocklist, or an address already e-mailed according to the log or the sheet.
-- **Postponed, not flagged:** the same company received an e-mail within `COMPANY_COOLDOWN_HOURS` (default 168 hours, or 7 days).
+<img src="docs/assets/readme/screen-dry-run.jpg" alt="Real output of email_outreach.py stats and run-once in dry-run mode on a fictitious workbook." width="1000" />
 
-**What gets written back:**
+<sub>Real output of `email_outreach.py stats` and `run-once` with `DRY_RUN=true` on a fictitious workbook. No e-mail was sent and no SMTP account was configured.</sub>
 
-| Outcome | Result |
+</div>
+
+## What n8n B2B Email Outreach does
+
+Bulk mailers get flagged as spam and lose track of who was contacted. This automation goes the other way: all
+logic lives in one script, [`automation/scripts/email_outreach.py`](automation/scripts/email_outreach.py),
+which edits the lead workbook in place (formatting and Turkish characters kept) and logs every event to JSONL.
+
+| Feature | Details |
 |---|---|
-| Sent | `Gönderildi=1`, plus `Gönderim Zamanı` (time sent) and `Gönderen Hesap` (sender account); `Hata` (error) is cleared |
-| SMTP error | `Gönderildi=0` and `Hata` set to the error. The row is tried again next cycle, and the script exits with code 1. |
-| Nothing eligible, or every sender at its daily limit | An `idle` event in the log |
+| One per run | At most one e-mail per cycle; per-sender daily cap (default 20) |
+| Eligibility | Skips sent and flagged rows; flags missing data and blocklisted addresses |
+| Cooldown | Same company not e-mailed again within 168 hours |
+| Senders | Several SMTP accounts; sticks to the account already used for a recipient |
+| Write-back | `Gönderildi`, `Gönderim Zamanı`, `Gönderen Hesap`, `Hata` |
+| Input | The `ai-apollo-recon-agent` column layout plus `Gönderildi` |
 
-Every event (`sent`, `send_error`, `dry_run`, `idle`, `fatal_error`) is added to `email_outreach.jsonl` in `LOG_DIR`, which is `automation/logs/` when you use `run-cycle.ps1`.
-
-## Safety
-
-- `DRY_RUN` defaults to `true`. No e-mail is sent until you set it to `false`.
-- Each run sends at most one e-mail, and each sender account is capped per day (`DAILY_LIMIT_PER_SENDER`, default 20).
-- Opt-out: addresses and `@domain` entries in `automation/blocklist.txt` never receive e-mail. Every e-mail ends with a line explaining how to opt out (`ADD_OPTOUT_LINE`).
-- The same address is never e-mailed twice. There are no automatic follow-ups; replies are answered by hand.
-- The workbook is backed up once a day before the first write (`CREATE_BACKUP_ON_WRITE`).
-
-## Input workbook
-
-The active sheet must have the columns `Marka Ismi` (company), `Kisi Ismi` (contact name) and `Gönderildi` (sent status). The script reads the e-mail from `E-Mail` and falls back to `E-Mail 2`. It adds `Manuel Kontrol`, `Hata`, `Gönderim Zamanı` and `Gönderen Hesap` if they are missing. This is the column layout produced by the `ai-apollo-recon-agent` project, plus a `Gönderildi` column.
-
-## Configuration
-
-All settings are environment variables. `run-cycle.ps1` reads them from `automation/.env`, which is not committed, and sets the file paths relative to the repo folder.
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `DRY_RUN` | `true` | Test without sending e-mail or marking rows |
-| `DAILY_LIMIT_PER_SENDER` | `20` | Daily cap for each sender account |
-| `COMPANY_COOLDOWN_HOURS` | `168` | Minimum wait before e-mailing the same company again |
-| `ADD_OPTOUT_LINE` | `true` | Add the opt-out line to each e-mail |
-| `CREATE_BACKUP_ON_WRITE` | `true` | Daily workbook backup in `logs/backups/` |
-| `SENDER_FROM_NAME` | `Your Name` | Name shown in the From field |
-| `SMTP_DEFAULT_HOST` / `_PORT` / `_SECURITY` | none | Mail server settings for providers that are not detected automatically |
-| `XLSX_PATH`, `EMAIL_FILE`, `BLOCKLIST_FILE`, `LOG_DIR` | paths under `/data/` inside the container | Where files are stored |
-| `ATTACHMENT_PATH` | none | Optional file to attach |
-
-Sender accounts go in `e-mail.txt`, one `you@example.com:app-password` per line. The SMTP server is chosen from the e-mail domain for Gmail, Outlook/Hotmail, Office 365 and Yandex. Gmail needs an app password. If `e-mail.txt` does not exist, you can define up to five accounts with the `SMTP_1_*` … `SMTP_5_*` variables. The subject and body are written in Turkish in `build_email()`, with a placeholder company name, calendar link and phone numbers. Edit them before use.
-
-## Getting started (Windows, no Docker)
+## Get started
 
 ```powershell
 py -m pip install openpyxl
 .\run-cycle.ps1 -Stats          # show sheet statistics without sending
 .\run-cycle.ps1 -Test -DryRun   # test run against Test.xlsx
-# Set DRY_RUN=false in automation\.env, then:
-.\run-cycle.ps1 -Test           # one real send to Test.xlsx (put your own address in it)
-# From an administrator PowerShell:
-.\gorev-zamanlayici-kur.ps1          # registers the task "B2B-Email-Outreach-20dk"
-.\gorev-zamanlayici-kur.ps1 -Kaldir  # removes it
 ```
 
-Without `-Test`, the runner works on `2026-06-15_web-recon.xlsx` in the repo folder. The scheduled task runs every 20 minutes while the PC is on, stops any single run after 10 minutes and skips a run if the previous one is still going.
+Real sends, the scheduled task and the n8n/Docker version are covered in
+[setup and reference](docs/reference.md#getting-started-windows-no-docker) and [KURULUM_YENI_PC.md](KURULUM_YENI_PC.md).
 
-## Docker / n8n version
+## Showcases
 
-[`automation/Dockerfile`](automation/Dockerfile) adds Python 3 and openpyxl to an n8n image. n8n's hardened Alpine image has no `apk` package manager, so a multi-stage build copies the Python interpreter and its packages from `alpine:3.22`. The build starts from a local custom image, `n8n-ffmpeg:latest`, which is not in this repo; build that image first or change the `FROM` line. Mount the project at `/data/email-otomasyon`. An n8n workflow on a 20-minute schedule then runs `run-once` (the workflow export is not included). To run it by hand:
+### Which row gets the next e-mail
 
-```powershell
-docker exec n8n python3 /data/email-otomasyon/automation/scripts/email_outreach.py stats
-```
+<img src="docs/assets/readme/eligibility.svg" alt="Row 2 already sent is skipped, rows 3 and 4 need review, row 5 is chosen." width="800" />
 
-## Project structure
+<img src="docs/assets/readme/screen-input.jpg" alt="The fictitious Test.xlsx used for the run and its blocklist." width="800" />
 
-```
-automation/
-├── scripts/email_outreach.py   core logic (run-once | stats)
-├── Dockerfile                  n8n image plus Python 3 and openpyxl
-└── KULLANIM.md                 usage guide
-run-cycle.ps1                   runs one cycle and loads automation/.env
-gorev-zamanlayici-kur.ps1       adds or removes the 20-minute scheduled task
-KURULUM_YENI_PC.md              setup guide
-```
+<sub>The fictitious input used for the run above. `run-once` skipped rows 2-4 and chose row 5, as shown in the hero screenshot.</sub>
 
-## Status and limitations
+### Sheet statistics and the JSONL log
 
-- The setup guide records an end-to-end test: a real e-mail sent with Gmail SMTP to a row in `Test.xlsx`, with the row marked and the formatting kept.
-- There is no limit on retries. A row that keeps failing is picked again every cycle, and because rows are handled in order it holds up every row after it until it is fixed or flagged.
-- When no eligible row is left, the workbook is saved with any new `Manuel Kontrol` flags, even in dry-run mode.
-- Replies and bounces are not detected. Opt-outs have to be added to the blocklist by hand.
-- The helper scripts are for Windows (PowerShell); the Python script itself runs on any platform.
+<img src="docs/assets/readme/stats.svg" alt="stats reports rows, sent, manual control, pending and dry_run." width="800" />
+
+<img src="docs/assets/readme/screen-dry-run.jpg" alt="stats output, run-once dry-run output and the JSONL event." width="800" />
+
+<sub>Real output of `stats`, `run-once` and the resulting `email_outreach.jsonl` line (local path shown as `<repo>`).</sub>
+
+## How it works
+
+Task Scheduler (`run-cycle.ps1`) or an n8n schedule calls `email_outreach.py run-once`: load senders, blocklist
+and log, take a file lock, find the first eligible row, stop if `DRY_RUN`, otherwise send and write back.
+[The full cycle and write-back rules →](docs/architecture.md)
+
+## Quality
+
+- `stats` and a dry-run `run-once` were run for this README on a fictitious workbook (screenshots above).
+- The setup guide records one real end-to-end send with Gmail SMTP to a `Test.xlsx` row.
+- No automated test suite in the repository.
+
+## Known limitations
+
+- No retry limit: a failing row is picked every cycle and holds up later rows.
+- Replies and bounces are not detected; opt-outs are added to the blocklist by hand.
+- The n8n workflow export is not included.
+
+More in [status and limitations](docs/limitations.md).
+
+## Documentation
+
+| Page | Contents |
+|---|---|
+| [Overview](docs/overview.md) | Script, history, more docs |
+| [How it works](docs/architecture.md) | Cycle, eligibility, write-back, input workbook |
+| [Safety](docs/safety.md) | Dry run, caps, opt-out, backups |
+| [Setup and reference](docs/reference.md) | Configuration, getting started, Docker / n8n, project structure |
+| [Status and limitations](docs/limitations.md) | Known gaps |
+| [automation/KULLANIM.md](automation/KULLANIM.md) | Usage guide (Turkish) |
